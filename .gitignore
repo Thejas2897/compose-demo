@@ -1,0 +1,14 @@
+# runtime logs
+logs/*
+!logs/.gitkeep
+
+# python
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# local env overrides
+.env.local

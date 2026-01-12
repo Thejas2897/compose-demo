@@ -1,0 +1,21 @@
+version: "3"
+
+services:
+  web:
+    build: ./web
+    ports:
+      - "8080-8082:5000"
+    environment:
+      - MODE=${APP_MODE}
+    depends_on:
+      - db
+    volumes:
+      - ./logs:/var/log/app
+
+  db:
+    build: ./db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+volumes:
+  db_data:

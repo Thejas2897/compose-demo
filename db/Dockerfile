@@ -1,0 +1,4 @@
+FROM postgres:14
+ENV POSTGRES_USER=admin
+ENV POSTGRES_PASSWORD=secret
+ENV POSTGRES_DB=compose_demo

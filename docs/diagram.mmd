@@ -1,0 +1,10 @@
+flowchart LR
+  U[User / Browser] -->|http://localhost:8080| W[web: Flask container]
+  W -->|Compose DNS: db| D[db: Postgres container]
+  W --> L["./logs (bind mount)"]
+  D --> V["(db_data volume)"]
+
+  subgraph "Compose Network (default)"
+    W
+    D
+  end
