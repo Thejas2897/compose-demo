@@ -1,42 +1,90 @@
-# Compose Demo — Flask + Postgres (Docker Compose)
+# Flask + Postgres — Docker Compose Multi-Service Stack
 
-## Resume Intent (Interview-Safe)
-**Docker & Multi-Service Compose Orchestration | Docker, Docker Compose**  
-Standardized multi-service application workflows using Docker Compose, enabling shared networking, environment configuration, service dependency management, scaling, and persistent volumes.
+A containerized Flask and Postgres application built to validate the multi-service networking, dependency ordering, volume management, and horizontal scaling patterns that appear in every real Docker Compose deployment.
 
-✅ This is **Compose fundamentals + systems thinking**.  
-❌ Not Kubernetes. ❌ Not production orchestration.
+Built because the gap between "docker run" and a properly wired multi-service stack — shared networks, DNS-based service discovery, persistent volumes, environment injection — is where most Docker knowledge breaks down in practice. This project works through each of those mechanics explicitly.
 
 ---
 
-## What this project demonstrates
-- Multi-container application design (web + db)
-- Service-to-service networking (web → db via Compose DNS)
-- Dependency ordering (`depends_on`) *(order only; not readiness)*
-- Environment injection (`.env`)
-- Persistent volumes (Postgres data via named volume)
-- Host bind mounts (logs)
-- Horizontal scaling (`--scale`) *(replication, not load balancing)*
+## What this stack does
+
+- **Flask web service** serves HTTP on port 8080, connects to Postgres via Compose DNS (`db:5432`)
+- **Postgres** persists data via a named volume; survives container restarts
+- **Shared Compose network** enables service-to-service communication by service name — no hardcoded IPs
+- **Environment injection** via `.env` file keeps credentials out of the image
+- **Host bind mount** for logs makes web service output inspectable without exec-ing into the container
+- **Horizontal scaling** via `--scale web=3` demonstrates stateless web tier replication
 
 ---
 
-## Prerequisites (Windows + WSL)
-- Docker Desktop installed on Windows
-- WSL Integration enabled for Ubuntu
-- In WSL: `docker ps` should work
+## Architecture
+
+```
+[ Browser / curl ]
+       ↓ :8080
+  [ Flask (web) ]  ←── Compose DNS: "db"
+       ↓ :5432
+  [ Postgres (db) ]
+       ↓
+  [ Named Volume: postgres_data ]
+```
 
 ---
 
-## Quickstart (the only commands you need)
+## Quick start
+
 ```bash
-# 1) from repo root
+# Start the stack
 docker compose up --build -d
 
-# 2) validate web is reachable
+# Validate web is reachable
 curl http://localhost:8080
 
-# 3) scale web
+# Scale the web tier
 docker compose up --scale web=3 -d
 
-# 4) see what’s running
+# Inspect running services
 docker compose ps
+
+# Tail web logs
+docker compose logs -f web
+
+# Tear down (volumes preserved)
+docker compose down
+
+# Tear down including volumes
+docker compose down -v
+```
+
+---
+
+## Prereqs
+
+- Docker and Docker Compose (Linux, WSL2, or macOS)
+- Port 8080 free on your machine
+
+---
+
+## Tradeoffs and design decisions
+
+**Why depends_on and not a healthcheck wait loop?**
+`depends_on` controls start order, not readiness — Postgres may not be accepting connections when Flask starts. In production you handle this with a healthcheck condition (`depends_on: condition: service_healthy`) or an entrypoint retry loop. This repo documents both patterns in the runbook; the default uses order-only for simplicity.
+
+**Why a named volume for Postgres and a bind mount for logs?**
+Named volumes are managed by Docker and survive `docker compose down` — correct for database data you want to persist. Bind mounts map directly to a host path — correct for logs you want to inspect or ship without exec-ing into the container. Using the wrong type for each purpose is a common source of data loss or inaccessible logs in early Compose setups.
+
+**Why --scale and not a load balancer?**
+`--scale web=3` creates three Flask replicas on the shared network but does not distribute traffic between them — all requests still hit whichever container is bound to port 8080. Real load balancing requires an Nginx or Traefik reverse proxy in front of the web tier. That extension is documented in the runbook.
+
+**Why Flask and not a real application?**
+The focus here is Compose wiring, not application logic. Flask is the smallest web service that demonstrates a real DB connection, environment-driven config, and meaningful HTTP responses without obscuring the infrastructure patterns.
+
+---
+
+## What I'd add at production scale
+
+- Healthcheck-based `depends_on` so Flask waits for Postgres readiness before starting
+- Nginx reverse proxy for actual load balancing across scaled web replicas
+- Secrets management via Docker secrets instead of `.env` file
+- Resource limits (`mem_limit`, `cpus`) per service to prevent noisy-neighbour problems
+- Structured logging with a log driver (json-file or fluentd) instead of stdout bind mount
